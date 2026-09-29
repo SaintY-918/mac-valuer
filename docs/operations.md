@@ -232,6 +232,7 @@ git ls-files | xargs grep -lniE '<你的email>|<內網IP前綴>|<你的使用者
 | `ModuleNotFoundError: No module named 'pandas'` | 用了系統 Python，要用 `.\venv\Scripts\python.exe` |
 | `ModuleNotFoundError: No module named 'src'` | 不在專案根目錄，或直接跑了 `src/dashboard.py` |
 | Discord 顯示 ⛔ 某來源失敗 | 訊息裡有失敗原因；蝦皮看網址：`scene=crawler_item` 是被判成爬蟲（先確認沒用 headless），`is_logged_in=false` 是 session 已作廢，重登一次 |
+| Discord 顯示蝦皮 ⛔，訊息是 `BrowserType.launch: Failed to launch the browser process`（`exitCode=255`），手動開則跳出「Couldn't load XPCOM」 | Windows「智慧型應用程式控制」擋下沒有簽章的 camoufox DLL，瀏覽器根本沒開起來，跟蝦皮無關。確認：`(Get-MpComputerStatus).SmartAppControlState` 為 `On`，且「事件檢視器 → Microsoft-Windows-CodeIntegrity/Operational」有 camoufox 的 3033／3077 事件。它不能針對單一程式設例外，只能到「Windows 安全性 → 應用程式與瀏覽器控制」整個關閉（本機 2026-09-29 已關）。關掉後跑一次 `refresh_shopee_session` |
 | Discord 回查那行「無法判斷」整批偏高 | 回查被擋（例如旋轉拍賣 403），不是沒有東西下架。被擋的物件不會被改動，14 天 sweep 仍會接手；見 [decisions #45](decisions.md#45-回查已存物件年齡老化降為後備蝦皮不回查) |
 | 排程 `LastTaskResult` 非 0 | 看 `logs/scrape_YYYY-MM-DD.log` |
 | Neon 連線 timeout | 網路可能擋 5432 埠，換行動網路測試。`DBManager` 已設定 `connect_timeout=10`，失敗會在 10 秒內浮現，不會卡住整條 pipeline |
