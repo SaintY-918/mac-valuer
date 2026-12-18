@@ -9,10 +9,34 @@ from sqlalchemy import Column, DateTime, Integer, String, Text, create_engine, t
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 from src.models.mac_spec import device_class
+from src.utils.chip_extract import DESKTOP_PRODUCT_SERIES, detect_product
 
 load_dotenv()
 
 logger = logging.getLogger(__name__)
+
+
+def _reconcile_series(item: Dict, title: Optional[str]) -> Dict:
+    """Make a stored desktop's series agree with its title, on the way out.
+
+    The parser already lets the title decide a desktop's series, but the parser
+    is only one of the things that write here. From 2026-09-22 a writer running
+    pre-desktop code — a stale scheduled workflow, most likely — relabelled
+    every PTT Mac mini it parsed "Pro 13", and one of them topped the dashboard
+    as a NT$10,000 MacBook Pro. Correcting at the read boundary holds whatever
+    wrote the row; revalidate_series.py is still what repairs the stored copy.
+
+    Only the desktop direction: a title that says MacBook cannot tell Air from
+    Pro, so there is nothing certain to correct to.
+    """
+    want = DESKTOP_PRODUCT_SERIES.get(detect_product(title or ""))
+    if want and item.get("series") != want:
+        logger.warning("Stored series %r contradicts the title, read as %s: %s",
+                       item.get("series"), want, (title or "")[:50])
+        item["series"] = want
+        item["screen_size"] = None
+        item["battery_health"] = None
+    return item
 
 Base = declarative_base()
 
@@ -340,7 +364,8 @@ class DBManager:
 
             result = []
             for d in deals:
-                item = json.loads(d.parsed_json)
+                # Before the filters: series and screen size are filtered on.
+                item = _reconcile_series(json.loads(d.parsed_json), d.title)
                 price = item.get("price")
                 if min_price is not None and (not price or float(price) < min_price):
                     continue
@@ -379,7 +404,7 @@ class DBManager:
                 deals = session.query(Deal).filter(Deal.parsed_json.isnot(None)).all()
                 result = []
                 for d in deals:
-                    item = json.loads(d.parsed_json)
+                    item = _reconcile_series(json.loads(d.parsed_json), d.title)
                     item["original_title"] = d.title
                     item["url"] = d.url
                     item["status"] = d.status

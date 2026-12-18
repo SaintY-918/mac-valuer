@@ -130,3 +130,56 @@ def test_every_series_the_parser_can_produce_is_filterable(tmp_path):
     from src.models.mac_spec import ModelSeries
     covered = {s for group in _MODEL_TYPE_SERIES.values() for s in group}
     assert {m.value for m in ModelSeries} == covered
+
+
+# ── series read against the title ────────────────────────────────────────────
+# A writer running pre-desktop code stored PTT Mac minis as "Pro 13", and one
+# topped the dashboard as a NT$10,000 MacBook Pro. The read path corrects it,
+# whoever wrote the row.
+
+def _seed_titled(tmp_path, rows):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from src.database.db_manager import Base, Deal
+
+    url = f"sqlite:///{(tmp_path / 't.db').as_posix()}"
+    engine = create_engine(url)
+    Base.metadata.create_all(engine)
+    with sessionmaker(bind=engine)() as s:
+        for i, (title, parsed) in enumerate(rows):
+            s.add(Deal(url=f"u{i}", source="ptt", title=title, status="available",
+                       parsed_json=json.dumps({"price": 30000, **parsed})))
+        s.commit()
+    engine.dispose()
+    os.environ["DATABASE_URL"] = url
+    return DBManager()
+
+
+def test_a_mac_mini_stored_as_a_laptop_is_read_as_a_desktop(tmp_path):
+    db = _seed_titled(tmp_path, [
+        ("[販售] 台北 Mac mini M2", {"series": "Pro 13", "screen_size": 13.3, "battery_health": 90}),
+    ])
+    for row in (db.get_all_parsed_deals()[0], db.get_filtered_deals(status="available")[0]):
+        assert row["series"] == "Mac mini"
+        assert row["screen_size"] is None
+        assert row["battery_health"] is None
+
+
+def test_the_class_filter_sees_the_corrected_series(tmp_path):
+    db = _seed_titled(tmp_path, [("[販售] 台北 Mac mini M2", {"series": "Pro 13"})])
+    assert db.get_filtered_deals(status="available", device_class_filter="laptop") == []
+    assert len(db.get_filtered_deals(status="available", device_class_filter="desktop")) == 1
+
+
+def test_a_laptop_is_left_as_stored(tmp_path):
+    """A MacBook title cannot say Air or Pro, and "MacBook 換 Mac mini" is selling
+    the MacBook — the product named first decides."""
+    db = _seed_titled(tmp_path, [
+        ("MacBook Pro 14 M3", {"series": "Pro 14/16", "screen_size": 14.0}),
+        ("MacBook Air M2 換 Mac mini", {"series": "Air", "screen_size": 13.6}),
+    ])
+    rows = {r["original_title"]: r for r in db.get_all_parsed_deals()}
+    assert rows["MacBook Pro 14 M3"]["series"] == "Pro 14/16"
+    assert rows["MacBook Air M2 換 Mac mini"]["series"] == "Air"
+    assert rows["MacBook Air M2 換 Mac mini"]["screen_size"] == 13.6
