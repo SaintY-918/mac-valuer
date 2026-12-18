@@ -20,6 +20,7 @@ from src.models.mac_spec import (
 from src.parser.text_extractor import (
     extract_location,
     extract_price,
+    has_multiple_prices,
     extract_spec_line,
     extract_warranty,
 )
@@ -377,6 +378,10 @@ BODY:
         # 1. Price: structured [售價] > LLM (normalise string fallback)
         if struct_price:
             item["price"] = struct_price
+        elif has_multiple_prices(clean_body):
+            # Several items, several prices. The LLM would pick one of them
+            # just as the old regex did; no price is the only honest answer.
+            item["price"] = None
         elif isinstance(item.get("price"), str):
             item["price"] = float(item["price"].replace(",", "").replace("$", ""))
 

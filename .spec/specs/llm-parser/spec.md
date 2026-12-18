@@ -46,6 +46,19 @@
 - **寧可回傳 `None` 也不要猜**。缺值由 LLM 補、或由計分器套用預設值；
   錯值會直接進入 VFM 公式，比缺值傷害更大。
 
+#### 5.X.2b 多價格貼文（`has_multiple_prices`）
+
+- **`[售價]` 並列兩個以上價格（`13000、56000、25900`）＝一篇賣好幾樣東西，一律不取價。**
+  `extract_price()` 回傳 `None`；`parse_deal_llm()` 也把 LLM 給的價格清成 `None`
+  （LLM 會跟舊 regex 一樣挑其中一個）；`main.py` 的標題數字回退同樣跳過。
+- 實際發生過：`[販售] 台北 MacBook M5 24GB iPad Air 13 iMac`，價格 13000（iMac 的）
+  配上 M5 24G/1TB，得到 **1707 分、全站第一**。MacBook 真正的價格是 56,000，約 400 分。
+- 判定：連續的價格（≥1000，含 `k` 寫法與千分位）之間只隔分隔符（`、`、`/`、`+`、`,`、
+  空白、換行、`元`／`NT$`）才算並列。`30000 原價 45000` 之間夾了文字，是註解，不算。
+- 無價格的物件不評分：`main.py` Step 4 排除價格 < 5000，Dashboard 的
+  `vfm_from_mapping()` 對無價格回 0、卡片價格顯示「—」。
+- 既有資料以 `src/scripts/revalidate_prices.py` 清理（預設試算，`--apply` 才寫入）。
+
 #### 5.X.2a LLM 請求逾時
 
 - 每個 Gemini 請求都有逾時，預設 30 秒（`GEMINI_TIMEOUT_SECONDS`）。**SDK 預設是無限等待**，

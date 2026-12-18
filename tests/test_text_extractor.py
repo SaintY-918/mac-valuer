@@ -11,6 +11,7 @@ from src.parser.text_extractor import (
     extract_price,
     extract_spec_line,
     extract_warranty,
+    has_multiple_prices,
 )
 
 
@@ -35,6 +36,32 @@ def test_reads_prices_written_either_way(body, expected):
 ])
 def test_returns_nothing_rather_than_a_wrong_number(body):
     assert extract_price(body) is None
+
+
+@pytest.mark.parametrize("body", [
+    # The real post: iMac, MacBook Pro M5 and iPad Air in one listing. The first
+    # price belongs to the iMac; it scored the M5 at 1707.
+    "[售價]\n13000、56000、25900 不議價",
+    "[售價] 13,000 / 56,000",
+    "[售價] 13k+56k",
+    "[售價] 13000\n56000\n25900",
+])
+def test_a_price_list_is_several_items_not_one_price(body):
+    assert has_multiple_prices(body)
+    assert extract_price(body) is None
+
+
+@pytest.mark.parametrize("body, expected", [
+    ("[售價] 28,000 不議價",            28000.0),
+    ("[售價] 30000 原價 45000",         30000.0),   # a comment, not a second item
+    ("[售價] 30000 可議 2025 年購入",    30000.0),
+    ("[售價] 25000 (含 500 配件)",       25000.0),
+    # Apple model numbers are not prices: A3204 followed by 1000 once read as a pair.
+    ("[售價] Mac mini 24000\nMouse 黑 A3204 1000\n全套 25500", 24000.0),
+])
+def test_one_price_with_a_remark_is_still_read(body, expected):
+    assert not has_multiple_prices(body)
+    assert extract_price(body) == expected
 
 
 def test_handles_full_width_brackets():

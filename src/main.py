@@ -14,6 +14,7 @@ from src.database.db_manager import DBManager
 from src.models.mac_spec import MacBookSpec, device_class
 from src.notifier import send_alert, send_heartbeat
 from src.parser.condition_flags import defects_for, find_defects
+from src.parser.text_extractor import has_multiple_prices
 from src.parser.llm_parser import (
     GeminiDailyQuotaExhausted,
     extract_specs_from_text,
@@ -315,7 +316,7 @@ def run_valuation_pipeline(source: str = "all", dry_run: bool = False, skip_scra
         if ssd and not res_dict.get("ssd_gb"):
             res_dict["ssd_gb"] = ssd
 
-        if not res_dict.get("price"):
+        if not res_dict.get("price") and not has_multiple_prices(body):
             price_match = re.search(r"(\d{5,6})", title.replace(",", ""))
             if price_match:
                 res_dict["price"] = float(price_match.group(1))
